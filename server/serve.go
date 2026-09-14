@@ -131,7 +131,7 @@ type ProxyRewriters = rewriter.Rewriters
 func Serve(cfg *Config) error {
 	if debug.IsDebugMode() {
 		j, _ := json.MarshalIndent(cfg, "", "  ")
-		logger.Info(string(j))
+		logger.Info("%s", string(j))
 	}
 
 	app := defaults.Default()
@@ -233,25 +233,38 @@ ____________________________________O/_______
 		if f, err := subFS.Open("index.html"); err == nil {
 			if bytes, err := io.ReadAll(f); err == nil {
 				app.Fallback(func(ctx *zoox.Context) {
+					if !shouldFallbackToIndex(ctx.AcceptHTML(), ctx.Path) {
+						ctx.String(http.StatusNotFound, "404 Not Found")
+						return
+					}
+
+					// The SPA document is never cached, no matter how it is served.
+					ctx.Set(headerCacheControl, noCache)
 					ctx.Status(200)
 					ctx.Write(bytes)
 				})
 			}
 		}
 	} else {
+		// Cache headers for real files served by the file server, registered before
+		// Static so they are set before any body is written.
+		app.Use(staticCacheMiddleware(cfg.Prefix, cfg.Dir))
+
 		app.Static(cfg.Prefix, cfg.Dir)
 
 		if indexHTML, err := fs.ReadFileAsString(path.Join(cfg.Dir, "index.html")); err == nil {
 			app.Fallback(func(ctx *zoox.Context) {
+				if !shouldFallbackToIndex(ctx.AcceptHTML(), ctx.Path) {
+					ctx.String(http.StatusNotFound, "404 Not Found")
+					return
+				}
+
+				// The SPA document is never cached, no matter how it is served.
+				ctx.Set(headerCacheControl, noCache)
 				ctx.String(200, indexHTML)
 			})
 		}
 	}
-
-	fmt.Println("register: /abc/*filepath")
-	app.Get("/abc/*filepath", func(ctx *zoox.Context) {
-		ctx.String(200, "hello")
-	})
 
 	errCh := make(chan error, 1)
 	go func() {

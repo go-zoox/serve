@@ -49,6 +49,9 @@ ARG VERSION=latest
 
 ENV VERSION=${VERSION}
 
-COPY entrypoint.sh /entrypoint.sh
+# Document root, the default the removed entrypoint.sh used to pass on the command
+# line (-p ${PORT:-8080} -d ${DIR:-/var/www/html} --prefix ${PREFIX:-/}).
+# PORT and PREFIX defaults (8080, /) come from the CLI, DIR does not.
+ENV DIR=/var/www/html
 
 CMD serve

@@ -1,4 +1,4 @@
 package serve
 
 // Version is the version of the application.
-var Version = "1.7.2"
+var Version = "1.8.0"

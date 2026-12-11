@@ -77,6 +77,39 @@ responded with a MIME type of "text/html"
 
 ---
 
+### 3.1 压缩（`Accept-Encoding` 协商）
+
+`serve` 默认对可压缩响应做流式压缩，不缓冲整包（10 MB 资源也不进进程堆）。
+
+| 项 | 口径 |
+|---|---|
+| 支持的编码 | `br`、`zstd`、`gzip`、`deflate`（`deflate` = zlib 包装，RFC 9110） |
+| 选择规则 | 客户端 `q` 值优先；平手按服务端偏好 `br > zstd > gzip > deflate`（浏览器四个都是 `q=1`） |
+| 触发条件 | `GET`、状态 `200`、无已存在的 `Content-Encoding`、无 `Cache-Control: no-transform`、无 `Range`、非 WebSocket/SSE、`Content-Type` 可压（`text/*`、js、json、xml、svg、wasm 等）、`Content-Length` ≥ `--compression-min-size`（默认 1024） |
+| 响应形态 | 去掉 `Content-Length`，`Transfer-Encoding: chunked`（HTTP/1.1）或 h2 分帧；追加 `Vary: Accept-Encoding`；编码器用 `sync.Pool` 复用 |
+| 关闭方式 | `--compression none`（或 `off`），或只保留部分编码：`--compression gzip` |
+
+实测（同机、真实 11.6 MB SPA 主包、编码器预热后）：
+
+| 编码 | 线上字节 | 比例 | 服务端耗时 |
+|---|---|---|---|
+| identity | 11,646,566 | 1.000 | 17 ms |
+| gzip | 3,151,408 | 0.271 | 204 ms |
+| deflate | 3,151,396 | 0.271 | 204 ms |
+| br | 2,861,446 | 0.246 | 191 ms |
+| zstd | 2,957,776 | 0.254 | 45 ms |
+
+线上验证：
+
+```bash
+curl -sD - -o /dev/null -H 'Accept-Encoding: br'     "$BASE/umi.44547030.js"   # Content-Encoding: br
+curl -sD - -o /dev/null -H 'Accept-Encoding: gzip'   "$BASE/umi.44547030.js"   # Content-Encoding: gzip
+curl -sD - -o /dev/null -H 'Accept-Encoding: identity' "$BASE/umi.44547030.js" # 无 Content-Encoding
+curl -sD - -o /dev/null -H 'Accept-Encoding: br' -H 'Range: bytes=0-99' "$BASE/umi.44547030.js"  # 206 且不压缩
+```
+
+---
+
 ## 4. 部署
 
 镜像默认值（与历史上 entrypoint.sh 的行为一致）：

@@ -88,7 +88,12 @@ type Config struct {
 	// Basic Auth Users Map
 	BasicAuth map[string]string `yaml:"basic_auth"`
 	//
+	// EnableGzip keeps the historical gzip switch working. Prefer Compression,
+	// which can negotiate br, zstd, gzip and deflate.
 	EnableGzip bool
+	// Compression negotiates Accept-Encoding and compresses eligible responses.
+	// When set it takes precedence over EnableGzip.
+	Compression *CompressionConfig
 	//
 	Middlewares []zoox.Middleware
 	//
@@ -154,8 +159,12 @@ ____________________________________O/_______
 
 	// app.Config.LogLevel = "info"
 
-	if cfg.EnableGzip {
-		app.Use(middleware.Gzip())
+	if cfg.Compression != nil {
+		app.Use(Compression(cfg.Compression))
+	} else if cfg.EnableGzip {
+		// Historical switch: gzip only, but through the negotiating middleware so
+		// small bodies, already compressed assets and Range requests are skipped.
+		app.Use(Compression(&CompressionConfig{Encodings: []string{EncodingGzip}}))
 	}
 
 	if len(cfg.BasicAuth) > 0 {

@@ -51,8 +51,25 @@ func main() {
 			},
 			&cli.BoolFlag{
 				Name:    "enable-gzip",
-				Usage:   "Enable gzip compression",
+				Usage:   "Enable gzip compression (historical switch, prefer --compression)",
 				EnvVars: []string{"ENABLE_GZIP"},
+			},
+			&cli.StringFlag{
+				Name:    "compression",
+				Value:   "auto",
+				Usage:   "Content encodings to negotiate, comma separated: br,zstd,gzip,deflate (aliases: auto, all, none, off)",
+				EnvVars: []string{"COMPRESSION"},
+			},
+			&cli.IntFlag{
+				Name:    "compression-min-size",
+				Value:   server.DefaultCompressionMinSize,
+				Usage:   "Skip compression for responses smaller than this many bytes",
+				EnvVars: []string{"COMPRESSION_MIN_SIZE"},
+			},
+			&cli.IntFlag{
+				Name:    "compression-level",
+				Usage:   "Compression level override, 0 means the per-encoding default",
+				EnvVars: []string{"COMPRESSION_LEVEL"},
 			},
 			&cli.StringFlag{
 				Name:    "api",
@@ -111,6 +128,17 @@ func main() {
 		cfg.Dir = dir
 		cfg.BasicAuth = users
 		cfg.EnableGzip = c.Bool("enable-gzip")
+		encodings, err := server.ParseCompressionEncodings(c.String("compression"))
+		if err != nil {
+			return err
+		}
+		if len(encodings) > 0 {
+			cfg.Compression = &server.CompressionConfig{
+				Encodings: encodings,
+				MinSize:   c.Int("compression-min-size"),
+				Level:     c.Int("compression-level"),
+			}
+		}
 		cfg.Api = c.String("api")
 		cfg.ApiPath = c.String("api-path")
 		cfg.IsApiPathRewrite = c.Bool("rewrite-api-path")
